@@ -59,7 +59,7 @@ func NewWithConfig(config *Config) (Client, error) {
 	}
 
 	return &libreview{
-		client:      http.DefaultClient,
+		client:      &http.Client{},
 		config:      config,
 		apiEndpoint: u,
 	}, nil
@@ -302,7 +302,7 @@ func (lv *libreview) ImportMeasurements(modificators ...MeasuremenModificator) (
 	}
 
 	if exportResp.Status != 0 {
-		return nil, fmt.Errorf("Libreview post measurements: bad status code %d", exportResp.Status)
+		return exportResp, fmt.Errorf("Libreview post measurements: status %d: %s", exportResp.Status, exportResp.Reason)
 	}
 
 	e, ok := m.DeviceData.MeasurementLog.ScheduledContinuousGlucoseEntries.Last()

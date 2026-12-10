@@ -222,12 +222,19 @@ func (es *GlucoseEntries) Downsample(f DownsampleFunc) *GlucoseEntries {
 
 	return es.Filter(func(e *GlucoseEntry) bool {
 		ts := e.Timestamp()
+		if ts.IsZero() {
+			// Entries without a usable timestamp cannot be imported and
+			// would otherwise be compared against the zero time.
+			return false
+		}
 		if lastTS.IsZero() {
 			lastTS = ts
 			return true
 		}
 
-		if lastTS.Sub(ts) > f() {
+		// Use the absolute difference so that downsampling works for both
+		// ascending and descending entry order.
+		if ts.Sub(lastTS).Abs() > f() {
 			lastTS = ts
 			return true
 		}

@@ -37,6 +37,9 @@ func (d device) List(ctx context.Context, opts ListOptions) (result *DeviceStatu
 		Param("count", strconv.Itoa(opts.Count))
 
 	err = r.Do(ctx).Into(result)
+	if err != nil {
+		return result, NewNightscoutError(err, "cant retreive list device status")
+	}
 
 	if len(opts.Kind) > 0 {
 		result = result.Filter(OnlyDeviceType(opts.Kind))

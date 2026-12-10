@@ -92,6 +92,20 @@ func NewJWTToken(ctx context.Context, baseUrl string, urlToken string) (string, 
 	return tokenResp.Token, nil
 }
 
+// newHTTPClient returns a client with its own transport. It must not modify
+// http.DefaultClient: the same process is also used to talk to LibreView and
+// Nightscout auth headers must not leak into other requests.
+func newHTTPClient(rt http.RoundTripper) *http.Client {
+	if rt == nil {
+		if transport, ok := http.DefaultTransport.(*http.Transport); ok {
+			rt = transport.Clone()
+		} else {
+			rt = http.DefaultTransport
+		}
+	}
+	return &http.Client{Transport: rt}
+}
+
 func NewWithJWTToken(baseUrl, JWTToken string) (Client, error) {
 
 	u, err := url.Parse(baseUrl)
@@ -99,8 +113,7 @@ func NewWithJWTToken(baseUrl, JWTToken string) (Client, error) {
 		return nil, err
 	}
 
-	client := http.DefaultClient
-	client.Transport = rest.NewBearerAuthRoundTripper(JWTToken, http.DefaultTransport.(*http.Transport).Clone())
+	client := newHTTPClient(rest.NewBearerAuthRoundTripper(JWTToken, http.DefaultTransport.(*http.Transport).Clone()))
 
 	return &nightscout{
 		restClient: rest.NewRESTClient(u, versionedAPIPathV1, contentConfig, client),
@@ -114,8 +127,7 @@ func NewWithAPISecret(baseUrl, apiSecret string) (Client, error) {
 		return nil, err
 	}
 
-	client := http.DefaultClient
-	client.Transport = rest.NewAPISecretAuthRoundTripper(apiSecret, http.DefaultTransport.(*http.Transport).Clone())
+	client := newHTTPClient(rest.NewAPISecretAuthRoundTripper(apiSecret, http.DefaultTransport.(*http.Transport).Clone()))
 
 	return &nightscout{
 		restClient: rest.NewRESTClient(u, versionedAPIPathV1, contentConfig, client),
@@ -130,7 +142,7 @@ func New(baseUrl string) (Client, error) {
 	}
 
 	return &nightscout{
-		restClient: rest.NewRESTClient(u, versionedAPIPathV1, contentConfig, http.DefaultClient),
+		restClient: rest.NewRESTClient(u, versionedAPIPathV1, contentConfig, newHTTPClient(nil)),
 	}, nil
 }
 

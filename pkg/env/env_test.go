@@ -6,6 +6,45 @@ import (
 	"testing"
 )
 
+func TestLoadConfigDoesNotReusePreviousSettings(t *testing.T) {
+	dir := t.TempDir()
+	firstPath := filepath.Join(dir, "first.yaml")
+	secondPath := filepath.Join(dir, "second.yaml")
+
+	if err := os.WriteFile(firstPath, []byte(`
+nightscout:
+  url: https://first.example
+`), 0644); err != nil {
+		t.Fatalf("write first config: %v", err)
+	}
+
+	if err := os.WriteFile(secondPath, []byte(`
+libreview:
+  auth:
+    username: user@example.com
+`), 0644); err != nil {
+		t.Fatalf("write second config: %v", err)
+	}
+
+	settings := New()
+
+	settings.ConfigPath = firstPath
+	if err := settings.LoadConfig(); err != nil {
+		t.Fatalf("load first config: %v", err)
+	}
+	if got := settings.Nightscout().URL; got != "https://first.example" {
+		t.Fatalf("nightscout url = %q, want https://first.example", got)
+	}
+
+	settings.ConfigPath = secondPath
+	if err := settings.LoadConfig(); err != nil {
+		t.Fatalf("load second config: %v", err)
+	}
+	if got := settings.Nightscout().URL; got != "" {
+		t.Errorf("nightscout url leaked from the previous config: %q", got)
+	}
+}
+
 func TestLoadConfigMapsLibreViewDeviceSettings(t *testing.T) {
 	t.Setenv("LV_DEVICE_ID", "device-123")
 

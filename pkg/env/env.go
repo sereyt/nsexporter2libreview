@@ -127,11 +127,16 @@ func envOr(name, def string) string {
 func (s *EnvSettings) LoadConfig() error {
 	f := new(file)
 
-	if err := config.Default().WithDriver(yaml.Driver).WithOptions(config.ParseEnv).LoadFiles(s.ConfigPath); err != nil {
+	// Use a dedicated config instance instead of the package-level
+	// config.Default() singleton so that repeated loads and other commands
+	// cannot leak state into each other.
+	cfg := config.NewEmpty("nsexport").WithDriver(yaml.Driver).WithOptions(config.ParseEnv)
+
+	if err := cfg.LoadFiles(s.ConfigPath); err != nil {
 		return err
 	}
 
-	if err := config.Default().Decode(f); err != nil {
+	if err := cfg.Decode(f); err != nil {
 		return err
 	}
 

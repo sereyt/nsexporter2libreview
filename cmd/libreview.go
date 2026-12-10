@@ -212,27 +212,41 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 				"generic":                      libreview.WithGenericEntries(libreGenericEntries),
 			}
 
+			measurementCounts := map[string]int{
+				"scheduledContinuousGlucose":   len(libreScheduledGlucoseEntries),
+				"unscheduledContinuousGlucose": len(libreUnscheduledGlucoseEntries),
+				"insulin":                      len(libreInsulinEntries),
+				"food":                         len(libreFoodEntries),
+				"generic":                      len(libreGenericEntries),
+			}
+
 			var modificators []libreview.MeasuremenModificator
 
+			// selectedEntries counts only the measurements the user asked
+			// for. Previously a missing glucose series aborted the whole
+			// export even when insulin/food were requested and available.
+			selectedEntries := 0
 			importGeneric := false
+
 			for _, m := range measurements {
 				modificator, ok := measurementMap[m]
 				if ok {
 					modificators = append(modificators, modificator)
+					selectedEntries += measurementCounts[m]
 				}
 				if m == "generic" {
-					importGeneric = len(newSensorSerial) > 0
+					importGeneric = len(newSensorSerial) > 0 && len(libreGenericEntries) > 0
 				}
 			}
 
-			if importGeneric {
+			if importGeneric && lastScan != nil {
 				log.Info().
 					Str("serial", newSensorSerial).
 					Time("install time", lastScan.Timestamp).
 					Msg("Prepare sensor start generic entry")
 			}
 
-			if dryRun || len(libreScheduledGlucoseEntries) == 0 || len(libreUnscheduledGlucoseEntries) == 0 || len(modificators) == 0 {
+			if dryRun || selectedEntries == 0 || len(modificators) == 0 {
 				log.Info().
 					Bool("dry-run", dryRun).
 					Msg("Nothing to post")
