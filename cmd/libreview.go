@@ -258,7 +258,7 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 				return nil
 			}
 
-			lv, err := libreview.NewWithConfig(settings.Libreview())
+			lv, err := libreview.NewWithConfig(settings.Libreview(), settings.HTTPTimeout)
 			if err != nil {
 				return err
 			}

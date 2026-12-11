@@ -4,6 +4,7 @@
 
 * validate `--scan-frequency` and `--min-interval` instead of panicking on zero/negative values
 * add HTTP timeouts for Nightscout and LibreView requests
+* make the HTTP timeout configurable via `--http-timeout` (default `60s`)
 * keep the last timestamp file updated for unscheduled-only and insulin/food-only exports, and do not advance it when LibreView reports zero imported entries
 * remove the artificial one-minute gap in the last timestamp filter and store the cursor with sub-second precision
 * report a zero-entry import for any exported measurement, not only glucose

@@ -55,7 +55,16 @@ func (lv *libreview) SetToken(token string) {
 	lv.userToken = token
 }
 
-func NewWithConfig(config *Config) (Client, error) {
+// normalizeHTTPTimeout returns timeout when it is positive and the package
+// default otherwise.
+func normalizeHTTPTimeout(timeout time.Duration) time.Duration {
+	if timeout <= 0 {
+		return defaultHTTPTimeout
+	}
+	return timeout
+}
+
+func NewWithConfig(config *Config, timeout time.Duration) (Client, error) {
 
 	u, err := url.Parse(config.ImportConfig.APIEndpoint)
 	if err != nil {
@@ -63,7 +72,7 @@ func NewWithConfig(config *Config) (Client, error) {
 	}
 
 	return &libreview{
-		client:      &http.Client{Timeout: defaultHTTPTimeout},
+		client:      &http.Client{Timeout: normalizeHTTPTimeout(timeout)},
 		config:      config,
 		apiEndpoint: u,
 	}, nil

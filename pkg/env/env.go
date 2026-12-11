@@ -1,7 +1,7 @@
 package env
 
 import (
-	// "fmt"
+	"fmt"
 
 	"io"
 	"os"
@@ -46,7 +46,8 @@ nightscout:
 `
 
 const (
-	defaultTSLayout = "2006-01-02"
+	defaultTSLayout    = "2006-01-02"
+	defaultHTTPTimeout = 60 * time.Second
 )
 
 type file struct {
@@ -55,13 +56,14 @@ type file struct {
 }
 
 type EnvSettings struct {
-	appName    string
-	ConfigPath string
-	Debug      bool
-	Timezone   string
-	config     *file
-	cfg        *config.Config
-	listFlags  *ListFlags
+	appName     string
+	ConfigPath  string
+	Debug       bool
+	Timezone    string
+	HTTPTimeout time.Duration
+	config      *file
+	cfg         *config.Config
+	listFlags   *ListFlags
 }
 
 type ListFlags struct {
@@ -79,9 +81,10 @@ var Default = New()
 
 func New() *EnvSettings {
 	env := &EnvSettings{
-		ConfigPath: "config.yaml",
-		Debug:      false,
-		Timezone:   "",
+		ConfigPath:  "config.yaml",
+		Debug:       false,
+		Timezone:    "",
+		HTTPTimeout: defaultHTTPTimeout,
 		listFlags: &ListFlags{
 			tsLayout: defaultTSLayout,
 			count:    nightscout.MaxEnties,
@@ -96,6 +99,15 @@ func (s *EnvSettings) AddCommonFlags(fs *pflag.FlagSet) {
 	fs.StringVarP(&s.ConfigPath, "config", "c", s.ConfigPath, "path to config")
 	fs.BoolVarP(&s.Debug, "debug", "d", s.Debug, "toggle debug")
 	fs.StringVar(&s.Timezone, "timezone", s.Timezone, "override timezone")
+	fs.DurationVar(&s.HTTPTimeout, "http-timeout", s.HTTPTimeout, "HTTP request timeout (e.g. 30s, 2m)")
+}
+
+// Validate checks settings that cannot be enforced by flag defaults.
+func (s *EnvSettings) Validate() error {
+	if s.HTTPTimeout <= 0 {
+		return fmt.Errorf("http-timeout must be greater than 0, got %s", s.HTTPTimeout)
+	}
+	return nil
 }
 
 func (s *EnvSettings) AddListFlags(fs *pflag.FlagSet) {

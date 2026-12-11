@@ -12,13 +12,13 @@ import (
 func TestAuthClientsDoNotMutateDefaultClient(t *testing.T) {
 	before := http.DefaultClient.Transport
 
-	if _, err := NewWithJWTToken("https://example.com", "jwt-token"); err != nil {
+	if _, err := NewWithJWTToken("https://example.com", "jwt-token", 0); err != nil {
 		t.Fatalf("NewWithJWTToken: %v", err)
 	}
-	if _, err := NewWithAPISecret("https://example.com", "api-secret"); err != nil {
+	if _, err := NewWithAPISecret("https://example.com", "api-secret", 0); err != nil {
 		t.Fatalf("NewWithAPISecret: %v", err)
 	}
-	if _, err := New("https://example.com"); err != nil {
+	if _, err := New("https://example.com", 0); err != nil {
 		t.Fatalf("New: %v", err)
 	}
 
@@ -33,7 +33,7 @@ func TestDeviceListReturnsRequestError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client, err := New(srv.URL)
+	client, err := New(srv.URL, 0)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -50,12 +50,17 @@ func TestDeviceListReturnsRequestError(t *testing.T) {
 }
 
 func TestNewHTTPClientHasTimeout(t *testing.T) {
-	client := newHTTPClient(nil)
+	client := newHTTPClient(nil, 0)
 	if client.Timeout != defaultHTTPTimeout {
 		t.Errorf("timeout = %v, want %v", client.Timeout, defaultHTTPTimeout)
 	}
 	if client.Timeout <= 0 {
 		t.Errorf("timeout = %v, must be positive", client.Timeout)
+	}
+
+	configured := 5 * time.Second
+	if got := newHTTPClient(nil, configured).Timeout; got != configured {
+		t.Errorf("configured timeout = %v, want %v", got, configured)
 	}
 }
 
@@ -70,13 +75,13 @@ func TestClientsTolerateCustomDefaultTransport(t *testing.T) {
 	http.DefaultTransport = stubRoundTripper{}
 	t.Cleanup(func() { http.DefaultTransport = original })
 
-	if _, err := New("https://example.com"); err != nil {
+	if _, err := New("https://example.com", 0); err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if _, err := NewWithJWTToken("https://example.com", "jwt-token"); err != nil {
+	if _, err := NewWithJWTToken("https://example.com", "jwt-token", 0); err != nil {
 		t.Fatalf("NewWithJWTToken: %v", err)
 	}
-	if _, err := NewWithAPISecret("https://example.com", "api-secret"); err != nil {
+	if _, err := NewWithAPISecret("https://example.com", "api-secret", 0); err != nil {
 		t.Fatalf("NewWithAPISecret: %v", err)
 	}
 }

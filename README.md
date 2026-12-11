@@ -32,9 +32,10 @@ Flags:
       --ts-layout string       Timestamp layout for --date-from and --date-to flags. More https://go.dev/src/time/format.go (default "2006-01-02")
 
 Global Flags:
-  -c, --config string     path to config (default "config.yaml")
-  -d, --debug             toggle debug
-      --timezone string   override timezone
+  -c, --config string          path to config (default "config.yaml")
+  -d, --debug                  toggle debug
+      --http-timeout duration  HTTP request timeout (e.g. 30s, 2m) (default 1m0s)
+      --timezone string        override timezone
 
 ```
 
@@ -49,7 +50,11 @@ flag **--last-ts-file** determines the path to the file in which the export curs
 
 flags **--min-interval** and **--scan-frequency** control downsampling. Both must be greater than zero. **--scan-frequency** is the average interval (minutes) between emulated manual scans (`min = avg - 30%`, `max = avg + 30%`); zero or negative values are rejected before any network request.
 
-Nightscout and LibreView HTTP requests use a 60 second timeout, so a stalled server does not hang the export indefinitely.
+Nightscout and LibreView HTTP requests use the **--http-timeout** value (default `60s`, must be greater than zero), so a stalled server does not hang the export indefinitely. Set it explicitly when a slow Nightscout instance needs more time:
+
+```bash
+nsexport libreview --config config.yaml --date-offset=24h --http-timeout=2m
+```
 
 flag **--measurements** determines a set of metrics that should be exported to LibreView.
 
@@ -69,9 +74,10 @@ Flags:
   -h, --help   help for config
 
 Global Flags:
-  -c, --config string     path to config (default "config.yaml")
-  -d, --debug             toggle debug
-      --timezone string   override timezone
+  -c, --config string          path to config (default "config.yaml")
+  -d, --debug                  toggle debug
+      --http-timeout duration  HTTP request timeout (e.g. 30s, 2m) (default 1m0s)
+      --timezone string        override timezone
 ```
 
 ## more info [config.yaml](https://github.com/blutz1982/go-nsexporter-libreview/blob/main/config.yaml)

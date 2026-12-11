@@ -132,8 +132,11 @@ Values support `${ENV_VAR}` and `${ENV_VAR | default}` interpolation
 
 - **Never mutate `http.DefaultClient`.** Nightscout auth headers must not leak
   into LibreView requests. Constructors create their own `http.Client` with a
-  cloned transport and a 60s timeout (`newHTTPClient`/`defaultTransport` in
-  `pkg/nightscout/client.go`, `defaultHTTPTimeout` in `pkg/libreview`).
+  cloned transport and a configurable timeout (`--http-timeout`, default 60s;
+  `newHTTPClient`/`defaultTransport` in `pkg/nightscout/client.go`,
+  `normalizeHTTPTimeout` in `pkg/libreview`). Pass `settings.HTTPTimeout` into
+  every client constructor; non-positive values are rejected by
+  `EnvSettings.Validate`.
 - **Validate sampling flags.** `--scan-frequency` and `--min-interval` must be
   positive: `rand.Intn(0)` panics. `parseImportOptions` enforces this before any
   network call.

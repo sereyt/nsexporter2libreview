@@ -53,12 +53,13 @@ func info(format string, v ...interface{}) {
 func NewRootCmd(ctx context.Context, args []string) *cobra.Command {
 
 	cmd := &cobra.Command{
-		Use:          settings.AppName(),
-		Short:        "nightscout exporter",
-		Version:      version.FormatVersion(),
-		PreRun:       preRun(),
-		PostRun:      postRun(),
-		SilenceUsage: true,
+		Use:               settings.AppName(),
+		Short:             "nightscout exporter",
+		Version:           version.FormatVersion(),
+		PreRun:            preRun(),
+		PostRun:           postRun(),
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error { return settings.Validate() },
+		SilenceUsage:      true,
 	}
 
 	cmd.SetVersionTemplate(version.CmdVersionTemplate)
@@ -110,7 +111,7 @@ func getNightscoutClient(ctx context.Context) (nightscout.Client, error) {
 	if len(nsConfig.APISecret) > 0 {
 		hash := sha1.Sum([]byte(nsConfig.APISecret))
 		debug("used api-secret for auth")
-		return nightscout.NewWithAPISecret(nsConfig.URL, hex.EncodeToString(hash[:]))
+		return nightscout.NewWithAPISecret(nsConfig.URL, hex.EncodeToString(hash[:]), settings.HTTPTimeout)
 	}
 
 	// Nightscout can expose entries without authentication (for example
@@ -118,14 +119,14 @@ func getNightscoutClient(ctx context.Context) (nightscout.Client, error) {
 	// just because a token was not configured.
 	if len(nsConfig.APIToken) == 0 {
 		debug("nightscout token is not set, using anonymous access")
-		return nightscout.New(nsConfig.URL)
+		return nightscout.New(nsConfig.URL, settings.HTTPTimeout)
 	}
 
-	jwtToken, err := nightscout.NewJWTToken(ctx, nsConfig.URL, nsConfig.APIToken)
+	jwtToken, err := nightscout.NewJWTToken(ctx, nsConfig.URL, nsConfig.APIToken, settings.HTTPTimeout)
 	if err != nil {
 		return nil, err
 	}
 
 	debug("used api-token for auth")
-	return nightscout.NewWithJWTToken(nsConfig.URL, jwtToken)
+	return nightscout.NewWithJWTToken(nsConfig.URL, jwtToken, settings.HTTPTimeout)
 }

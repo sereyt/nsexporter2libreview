@@ -17,7 +17,7 @@ func TestImportMeasurementsReturnsStatusAndReasonOnFailure(t *testing.T) {
 
 	client, err := NewWithConfig(&Config{
 		ImportConfig: ImportConfig{APIEndpoint: srv.URL},
-	})
+	}, 0)
 	if err != nil {
 		t.Fatalf("NewWithConfig: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestImportMeasurementsRetainsResultStatusForCaller(t *testing.T) {
 
 	client, err := NewWithConfig(&Config{
 		ImportConfig: ImportConfig{APIEndpoint: srv.URL},
-	})
+	}, 0)
 	if err != nil {
 		t.Fatalf("NewWithConfig: %v", err)
 	}
@@ -70,7 +70,7 @@ func newSuccessClient(t *testing.T) Client {
 
 	client, err := NewWithConfig(&Config{
 		ImportConfig: ImportConfig{APIEndpoint: srv.URL},
-	})
+	}, 0)
 	if err != nil {
 		t.Fatalf("NewWithConfig: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestImportMeasurementsLeavesCountsNilWhenOmitted(t *testing.T) {
 
 	client, err := NewWithConfig(&Config{
 		ImportConfig: ImportConfig{APIEndpoint: srv.URL},
-	})
+	}, 0)
 	if err != nil {
 		t.Fatalf("NewWithConfig: %v", err)
 	}
@@ -176,5 +176,19 @@ func TestImportMeasurementsLeavesCountsNilWhenOmitted(t *testing.T) {
 	}
 	if resp.Result.MeasurementCounts != nil {
 		t.Errorf("MeasurementCounts = %+v, want nil when omitted", resp.Result.MeasurementCounts)
+	}
+}
+
+func TestNewWithConfigUsesConfiguredTimeout(t *testing.T) {
+	client, err := NewWithConfig(&Config{
+		ImportConfig: ImportConfig{APIEndpoint: "https://example.com"},
+	}, 7*time.Second)
+	if err != nil {
+		t.Fatalf("NewWithConfig: %v", err)
+	}
+
+	got := client.(*libreview).client.Timeout
+	if got != 7*time.Second {
+		t.Errorf("timeout = %v, want %v", got, 7*time.Second)
 	}
 }

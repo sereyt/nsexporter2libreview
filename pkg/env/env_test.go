@@ -6,6 +6,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/spf13/pflag"
 )
 
 func TestLoadConfigDoesNotReusePreviousSettings(t *testing.T) {
@@ -195,5 +198,43 @@ func TestSaveConfigRestrictsPermissions(t *testing.T) {
 	}
 	if got := info.Mode().Perm(); got != 0600 {
 		t.Errorf("config permissions = %o, want 600", got)
+	}
+}
+
+func TestHTTPTimeoutDefaultAndFlag(t *testing.T) {
+	settings := New()
+	if settings.HTTPTimeout != 60*time.Second {
+		t.Fatalf("default HTTPTimeout = %v, want 1m", settings.HTTPTimeout)
+	}
+
+	fs := pflag.NewFlagSet("test", pflag.ContinueOnError)
+	settings.AddCommonFlags(fs)
+
+	if settings.HTTPTimeout != 60*time.Second {
+		t.Errorf("HTTPTimeout after binding flags = %v, want 1m", settings.HTTPTimeout)
+	}
+
+	if err := fs.Set("http-timeout", "30s"); err != nil {
+		t.Fatalf("set http-timeout: %v", err)
+	}
+	if settings.HTTPTimeout != 30*time.Second {
+		t.Errorf("HTTPTimeout = %v, want 30s", settings.HTTPTimeout)
+	}
+}
+
+func TestValidateHTTPTimeout(t *testing.T) {
+	settings := New()
+	if err := settings.Validate(); err != nil {
+		t.Errorf("default settings must be valid: %v", err)
+	}
+
+	settings.HTTPTimeout = 0
+	if err := settings.Validate(); err == nil {
+		t.Error("zero http-timeout must be rejected")
+	}
+
+	settings.HTTPTimeout = -time.Second
+	if err := settings.Validate(); err == nil {
+		t.Error("negative http-timeout must be rejected")
 	}
 }

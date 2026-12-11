@@ -71,7 +71,7 @@ func NewNightscoutError(err error, info string) error {
 	}
 }
 
-func NewJWTToken(ctx context.Context, baseUrl string, urlToken string) (string, error) {
+func NewJWTToken(ctx context.Context, baseUrl string, urlToken string, timeout time.Duration) (string, error) {
 	u, err := url.Parse(baseUrl)
 	if err != nil {
 		return "", err
@@ -79,7 +79,7 @@ func NewJWTToken(ctx context.Context, baseUrl string, urlToken string) (string, 
 
 	tokenResp := new(TokenResponse)
 
-	err = rest.NewRESTClient(u, versionedAPIPathV2, contentConfig, newHTTPClient(nil)).
+	err = rest.NewRESTClient(u, versionedAPIPathV2, contentConfig, newHTTPClient(nil, timeout)).
 		Get().
 		Resource("authorization/request").
 		Name(urlToken).
@@ -92,9 +92,18 @@ func NewJWTToken(ctx context.Context, baseUrl string, urlToken string) (string, 
 	return tokenResp.Token, nil
 }
 
-// defaultHTTPTimeout bounds every Nightscout request so a stalled server
-// cannot hang the export indefinitely.
+// defaultHTTPTimeout bounds every Nightscout request when the caller does not
+// provide a timeout.
 const defaultHTTPTimeout = 60 * time.Second
+
+// httpTimeoutOrDefault returns timeout when it is positive and the package
+// default otherwise.
+func httpTimeoutOrDefault(timeout time.Duration) time.Duration {
+	if timeout <= 0 {
+		return defaultHTTPTimeout
+	}
+	return timeout
+}
 
 // defaultTransport returns a transport usable for a dedicated http.Client.
 // It clones http.DefaultTransport when possible and falls back to it otherwise,
@@ -109,42 +118,42 @@ func defaultTransport() http.RoundTripper {
 // newHTTPClient returns a client with its own transport. It must not modify
 // http.DefaultClient: the same process is also used to talk to LibreView and
 // Nightscout auth headers must not leak into other requests.
-func newHTTPClient(rt http.RoundTripper) *http.Client {
+func newHTTPClient(rt http.RoundTripper, timeout time.Duration) *http.Client {
 	if rt == nil {
 		rt = defaultTransport()
 	}
-	return &http.Client{Transport: rt, Timeout: defaultHTTPTimeout}
+	return &http.Client{Transport: rt, Timeout: httpTimeoutOrDefault(timeout)}
 }
 
-func NewWithJWTToken(baseUrl, JWTToken string) (Client, error) {
+func NewWithJWTToken(baseUrl, JWTToken string, timeout time.Duration) (Client, error) {
 
 	u, err := url.Parse(baseUrl)
 	if err != nil {
 		return nil, err
 	}
 
-	client := newHTTPClient(rest.NewBearerAuthRoundTripper(JWTToken, defaultTransport()))
+	client := newHTTPClient(rest.NewBearerAuthRoundTripper(JWTToken, defaultTransport()), timeout)
 
 	return &nightscout{
 		restClient: rest.NewRESTClient(u, versionedAPIPathV1, contentConfig, client),
 	}, nil
 }
 
-func NewWithAPISecret(baseUrl, apiSecret string) (Client, error) {
+func NewWithAPISecret(baseUrl, apiSecret string, timeout time.Duration) (Client, error) {
 
 	u, err := url.Parse(baseUrl)
 	if err != nil {
 		return nil, err
 	}
 
-	client := newHTTPClient(rest.NewAPISecretAuthRoundTripper(apiSecret, defaultTransport()))
+	client := newHTTPClient(rest.NewAPISecretAuthRoundTripper(apiSecret, defaultTransport()), timeout)
 
 	return &nightscout{
 		restClient: rest.NewRESTClient(u, versionedAPIPathV1, contentConfig, client),
 	}, nil
 }
 
-func New(baseUrl string) (Client, error) {
+func New(baseUrl string, timeout time.Duration) (Client, error) {
 
 	u, err := url.Parse(baseUrl)
 	if err != nil {
@@ -152,7 +161,7 @@ func New(baseUrl string) (Client, error) {
 	}
 
 	return &nightscout{
-		restClient: rest.NewRESTClient(u, versionedAPIPathV1, contentConfig, newHTTPClient(nil)),
+		restClient: rest.NewRESTClient(u, versionedAPIPathV1, contentConfig, newHTTPClient(nil, timeout)),
 	}, nil
 }
 
