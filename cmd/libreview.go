@@ -323,27 +323,27 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 				Int("libreViewResultStatus", resp.Result.Status).
 				Msg("Export measurements response")
 
-			// Some LibreView API versions omit MeasurementCounts entirely.
-			// When the field is present but TotalCount is zero while entries
-			// were sent, they were most likely rejected (usually due
-			// to invalid timestamps).
+			// Some LibreView API versions return status=0 with zero
+			// MeasurementCounts even when entries were stored. Counts are not
+			// a reliable success signal; only result.Status blocks the cursor.
 			if selectedEntries > 0 {
 				switch {
 				case !countsReported:
 					log.Debug().
-						Msg("LibreView did not report MeasurementCounts; cannot verify imported entries")
+						Msg("LibreView did not report MeasurementCounts; import status is authoritative")
 				case imported.TotalCount == 0:
-					log.Warn().
-						Msg("LibreView reported zero imported entries; data may have been rejected (check timestamps)")
+					log.Debug().
+						Msg("LibreView reported zero MeasurementCounts; the API may omit counts after a successful import")
 				}
 			}
 
 			lastTS = lv.LastImported()
 			if lastTS != nil && len(lastTimestampFile) > 0 && !dryRun {
-				if !shouldAdvanceLastTimestamp(countsReported, imported) {
+				if !shouldAdvanceLastTimestamp(resp.Result.Status) {
 					log.Warn().
+						Int("status", resp.Result.Status).
 						Time("ts", *lastTS).
-						Msg("LibreView reported no imported entries; timestamp file was not updated")
+						Msg("LibreView returned a non-zero result status; timestamp file was not updated")
 				} else {
 					if err := saveTS(lastTimestampFile, *lastTS); err != nil {
 						return err
@@ -467,11 +467,11 @@ func maskToken(token string) string {
 }
 
 // shouldAdvanceLastTimestamp reports whether --last-ts-file may be moved
-// forward. When LibreView omits MeasurementCounts we cannot verify the import,
-// so keep the previous behaviour and advance. A reported zero total means the
-// request was accepted but nothing was stored, so the cursor must not move.
-func shouldAdvanceLastTimestamp(countsReported bool, imported libreview.MeasurementCounts) bool {
-	return !countsReported || imported.TotalCount > 0
+// forward. LibreView can return status=0 with zero MeasurementCounts even when
+// entries were stored, so counts are not a reliable success signal. Only a
+// non-zero result status blocks the cursor.
+func shouldAdvanceLastTimestamp(resultStatus int) bool {
+	return resultStatus == 0
 }
 
 func Percent(percent int, all int) float64 {

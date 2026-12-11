@@ -154,19 +154,21 @@ Values support `${ENV_VAR}` and `${ENV_VAR | default}` interpolation
   `created_at` are filtered out with `TreatmentHasTimestamp`.
 - **`--last-ts-file`** is written from the latest exported glucose entry,
   falling back to treatments/generic for non-glucose exports
-  (`MeasurementLog.LastTimestamp`). It is not advanced when LibreView reports
-  `MeasurementCounts.TotalCount == 0` for any selected measurement. Only a
-  missing file is treated as "no timestamp" (`errors.Is(err, os.ErrNotExist)`).
-  Treatments newer than the last glucose entry may be re-sent; stable record
-  numbers should let LibreView deduplicate them (using the max across all
-  series would risk skipping glucose instead). The cursor is saved with
-  `RFC3339Nano` and filters use a strict `After(lastTS)`; never reintroduce an
-  artificial one-minute slack, it created a permanent blind spot.
+  (`MeasurementLog.LastTimestamp`). It is advanced whenever the import status is
+  0; zero `MeasurementCounts` is not treated as a failure because LibreView may
+  omit counts even after storing entries. Only a missing file is treated as "no
+  timestamp" (`errors.Is(err, os.ErrNotExist)`). Treatments newer than the last
+  glucose entry may be re-sent; stable record numbers should let LibreView
+  deduplicate them (using the max across all series would risk skipping glucose
+  instead). The cursor is saved with `RFC3339Nano` and filters use a strict
+  `After(lastTS)`; never reintroduce an artificial one-minute slack, it created
+  a permanent blind spot.
 - **Downsampling** uses absolute time distance and skips entries with no
   timestamp (`pkg/nightscout/glucose.go`).
-- **LibreView response:** top-level `status != 0` is an error (include `reason`);
-  `MeasurementCounts` is a pointer — `nil` means the field was omitted, while
-  present-but-zero means the readings were probably rejected.
+- **LibreView response:** top-level `status != 0` is an error (include `reason`).
+  `MeasurementCounts` is a pointer — `nil` means the field was omitted;
+  present-but-zero does not imply failure (the API can return zeros even after
+  storing entries). Use `result.Status` as the success signal.
 - **Randomized unscheduled interval** (`--scan-frequency`) means tests must not
   assert on exact unscheduled timestamps.
 - **Config** uses an isolated gookit instance (`env.NewConfig`);

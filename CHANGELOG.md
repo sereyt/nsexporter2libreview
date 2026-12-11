@@ -10,7 +10,7 @@
 * add HTTP timeouts for Nightscout and LibreView requests
 * make the HTTP timeout configurable via `--http-timeout` (default `60s`)
 * support per-section HTTP timeouts (`nightscout.httpTimeout`, `libreview.httpTimeout`); the flag overrides both
-* keep the last timestamp file updated for unscheduled-only and insulin/food-only exports, and do not advance it when LibreView reports zero imported entries
+* keep the last timestamp file updated for unscheduled-only and insulin/food-only exports, and advance it on `status=0` even when LibreView reports zero `MeasurementCounts` (the API may omit counts after a successful import)
 * remove the artificial one-minute gap in the last timestamp filter and store the cursor with sub-second precision
 * report a zero-entry import for any exported measurement, not only glucose
 * restrict config file permissions to `0600` because it may contain credentials

@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blutz1982/go-nsexporter-libreview/pkg/libreview"
 	"github.com/blutz1982/go-nsexporter-libreview/pkg/nightscout"
 )
 
@@ -125,20 +124,18 @@ func TestFilterTreatmentsWithNilCollection(t *testing.T) {
 
 func TestShouldAdvanceLastTimestamp(t *testing.T) {
 	tests := []struct {
-		name           string
-		countsReported bool
-		imported       libreview.MeasurementCounts
-		want           bool
+		name   string
+		status int
+		want   bool
 	}{
-		{name: "counts omitted", countsReported: false, want: true},
-		{name: "zero total", countsReported: true, imported: libreview.MeasurementCounts{}, want: false},
-		{name: "nonzero total", countsReported: true, imported: libreview.MeasurementCounts{TotalCount: 1}, want: true},
+		{name: "success status", status: 0, want: true},
+		{name: "non-zero result status", status: 1, want: false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := shouldAdvanceLastTimestamp(tt.countsReported, tt.imported); got != tt.want {
-				t.Errorf("shouldAdvanceLastTimestamp() = %v, want %v", got, tt.want)
+			if got := shouldAdvanceLastTimestamp(tt.status); got != tt.want {
+				t.Errorf("shouldAdvanceLastTimestamp(%d) = %v, want %v", tt.status, got, tt.want)
 			}
 		})
 	}
