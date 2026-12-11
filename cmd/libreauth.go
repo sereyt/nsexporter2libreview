@@ -23,7 +23,7 @@ func newLibreAuth(_ context.Context) *cobra.Command {
 				return errors.Wrap(err, "cannot load config")
 			}
 
-			lv, err := libreview.NewWithConfig(settings.Libreview(), settings.HTTPTimeout)
+			lv, err := libreview.NewWithConfig(settings.Libreview(), settings.LibreviewHTTPTimeout())
 			if err != nil {
 				return err
 			}

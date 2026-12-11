@@ -2,6 +2,7 @@ libreview:
   auth:
     password: ${LV_PASSWORD}
     username: ${LV_USERNAME}
+  httpTimeout: ${LV_HTTP_TIMEOUT | 60s}
   importConfig:
     apiEndpoint: ${LV_API_ENDPOINT | https://api.libreview.ru}
     culture: ru-RU
@@ -24,4 +25,5 @@ libreview:
 nightscout:
   apiToken: ${NS_API_TOKEN}
   apiSecret: ${NS_API_SECRET}
+  httpTimeout: ${NS_HTTP_TIMEOUT | 60s}
   url: ${NS_URL | http://localhost}

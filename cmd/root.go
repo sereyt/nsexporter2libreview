@@ -53,13 +53,16 @@ func info(format string, v ...interface{}) {
 func NewRootCmd(ctx context.Context, args []string) *cobra.Command {
 
 	cmd := &cobra.Command{
-		Use:               settings.AppName(),
-		Short:             "nightscout exporter",
-		Version:           version.FormatVersion(),
-		PreRun:            preRun(),
-		PostRun:           postRun(),
-		PersistentPreRunE: func(cmd *cobra.Command, args []string) error { return settings.Validate() },
-		SilenceUsage:      true,
+		Use:     settings.AppName(),
+		Short:   "nightscout exporter",
+		Version: version.FormatVersion(),
+		PreRun:  preRun(),
+		PostRun: postRun(),
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			settings.SetHTTPTimeoutFlagChanged(cmd.Root().PersistentFlags().Changed("http-timeout"))
+			return settings.Validate()
+		},
+		SilenceUsage: true,
 	}
 
 	cmd.SetVersionTemplate(version.CmdVersionTemplate)
@@ -102,6 +105,9 @@ func getNightscoutClient(ctx context.Context) (nightscout.Client, error) {
 		return nil, errors.Wrap(err, "cannot load config")
 	}
 
+	timeout := settings.NightscoutHTTPTimeout()
+	log.Debug().Dur("timeout", timeout).Msg("Nightscout client timeout")
+
 	nsConfig := settings.Nightscout()
 
 	if len(nsConfig.URL) == 0 {
@@ -111,7 +117,7 @@ func getNightscoutClient(ctx context.Context) (nightscout.Client, error) {
 	if len(nsConfig.APISecret) > 0 {
 		hash := sha1.Sum([]byte(nsConfig.APISecret))
 		debug("used api-secret for auth")
-		return nightscout.NewWithAPISecret(nsConfig.URL, hex.EncodeToString(hash[:]), settings.HTTPTimeout)
+		return nightscout.NewWithAPISecret(nsConfig.URL, hex.EncodeToString(hash[:]), timeout)
 	}
 
 	// Nightscout can expose entries without authentication (for example
@@ -119,14 +125,14 @@ func getNightscoutClient(ctx context.Context) (nightscout.Client, error) {
 	// just because a token was not configured.
 	if len(nsConfig.APIToken) == 0 {
 		debug("nightscout token is not set, using anonymous access")
-		return nightscout.New(nsConfig.URL, settings.HTTPTimeout)
+		return nightscout.New(nsConfig.URL, timeout)
 	}
 
-	jwtToken, err := nightscout.NewJWTToken(ctx, nsConfig.URL, nsConfig.APIToken, settings.HTTPTimeout)
+	jwtToken, err := nightscout.NewJWTToken(ctx, nsConfig.URL, nsConfig.APIToken, timeout)
 	if err != nil {
 		return nil, err
 	}
 
 	debug("used api-token for auth")
-	return nightscout.NewWithJWTToken(nsConfig.URL, jwtToken, settings.HTTPTimeout)
+	return nightscout.NewWithJWTToken(nsConfig.URL, jwtToken, timeout)
 }

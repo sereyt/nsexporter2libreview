@@ -71,6 +71,8 @@ func NewNightscoutError(err error, info string) error {
 	}
 }
 
+// NewJWTToken requests a Nightscout JWT token. The timeout bounds the HTTP
+// request; values <= 0 use the package default (60s).
 func NewJWTToken(ctx context.Context, baseUrl string, urlToken string, timeout time.Duration) (string, error) {
 	u, err := url.Parse(baseUrl)
 	if err != nil {
@@ -125,6 +127,8 @@ func newHTTPClient(rt http.RoundTripper, timeout time.Duration) *http.Client {
 	return &http.Client{Transport: rt, Timeout: httpTimeoutOrDefault(timeout)}
 }
 
+// NewWithJWTToken returns a Nightscout client authenticated with a JWT token.
+// The timeout bounds HTTP requests; values <= 0 use the package default (60s).
 func NewWithJWTToken(baseUrl, JWTToken string, timeout time.Duration) (Client, error) {
 
 	u, err := url.Parse(baseUrl)
@@ -139,6 +143,9 @@ func NewWithJWTToken(baseUrl, JWTToken string, timeout time.Duration) (Client, e
 	}, nil
 }
 
+// NewWithAPISecret returns a Nightscout client authenticated with an
+// api-secret header. The timeout bounds HTTP requests; values <= 0 use the
+// package default (60s).
 func NewWithAPISecret(baseUrl, apiSecret string, timeout time.Duration) (Client, error) {
 
 	u, err := url.Parse(baseUrl)
@@ -153,6 +160,8 @@ func NewWithAPISecret(baseUrl, apiSecret string, timeout time.Duration) (Client,
 	}, nil
 }
 
+// New returns an anonymous Nightscout client. The timeout bounds HTTP
+// requests; values <= 0 use the package default (60s).
 func New(baseUrl string, timeout time.Duration) (Client, error) {
 
 	u, err := url.Parse(baseUrl)

@@ -50,7 +50,7 @@ flag **--last-ts-file** determines the path to the file in which the export curs
 
 flags **--min-interval** and **--scan-frequency** control downsampling. Both must be greater than zero. **--scan-frequency** is the average interval (minutes) between emulated manual scans (`min = avg - 30%`, `max = avg + 30%`); zero or negative values are rejected before any network request.
 
-Nightscout and LibreView HTTP requests use the **--http-timeout** value (default `60s`, must be greater than zero), so a stalled server does not hang the export indefinitely. Set it explicitly when a slow Nightscout instance needs more time:
+Nightscout and LibreView HTTP requests use a configurable timeout: **nightscout.httpTimeout** for Nightscout and **libreview.httpTimeout** for LibreView (default `60s`). The global **--http-timeout** flag overrides both sections. Values are Go duration strings (`30s`, `2m`) and must be greater than zero, for example:
 
 ```bash
 nsexport libreview --config config.yaml --date-offset=24h --http-timeout=2m
@@ -118,6 +118,20 @@ nsexport config print --config config.yaml
 ```
 
 If both the apiToken and apiSecret fields are specified, the API-secret value takes precedence
+
+The HTTP timeout is configured per section and overridden by the global flag:
+
+```yaml
+nightscout:
+  httpTimeout: 2m      # slow Nightscout instance
+libreview:
+  httpTimeout: 60s     # LibreView import
+```
+
+```bash
+# overrides both section values
+nsexport libreview --config config.yaml --http-timeout=90s
+```
 
 # software disclaimer
 

@@ -32,4 +32,7 @@ type ImportConfig struct {
 type Config struct {
 	Auth         Auth         `yaml:"auth"`
 	ImportConfig ImportConfig `yaml:"importConfig"`
+	// HTTPTimeout is the YAML duration string (for example "60s") parsed by
+	// pkg/env. The effective value is passed to NewWithConfig explicitly.
+	HTTPTimeout string `yaml:"httpTimeout"`
 }

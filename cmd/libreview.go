@@ -258,7 +258,12 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 				return nil
 			}
 
-			lv, err := libreview.NewWithConfig(settings.Libreview(), settings.HTTPTimeout)
+			lvTimeout := settings.LibreviewHTTPTimeout()
+			log.Debug().
+				Dur("timeout", lvTimeout).
+				Msg("LibreView client timeout")
+
+			lv, err := libreview.NewWithConfig(settings.Libreview(), lvTimeout)
 			if err != nil {
 				return err
 			}

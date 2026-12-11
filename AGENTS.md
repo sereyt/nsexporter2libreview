@@ -112,9 +112,11 @@ Hidden commands (not shown in help): `list {treatments,glucose,devices}`,
 ```yaml
 nightscout:
   url: ...
+  httpTimeout: 60s   # optional, Go duration string
   apiToken: ...      # JWT flow; ignored if apiSecret is set
   apiSecret: ...     # takes precedence over apiToken
 libreview:
+  httpTimeout: 60s   # optional, Go duration string
   auth: {username, password}
   importConfig:
     apiEndpoint: https://api.libreview.ru
@@ -132,11 +134,14 @@ Values support `${ENV_VAR}` and `${ENV_VAR | default}` interpolation
 
 - **Never mutate `http.DefaultClient`.** Nightscout auth headers must not leak
   into LibreView requests. Constructors create their own `http.Client` with a
-  cloned transport and a configurable timeout (`--http-timeout`, default 60s;
-  `newHTTPClient`/`defaultTransport` in `pkg/nightscout/client.go`,
-  `normalizeHTTPTimeout` in `pkg/libreview`). Pass `settings.HTTPTimeout` into
-  every client constructor; non-positive values are rejected by
-  `EnvSettings.Validate`.
+  cloned transport and a configurable timeout: `nightscout.httpTimeout` /
+  `libreview.httpTimeout` (YAML duration strings, default 60s), overridden by
+  `--http-timeout` when the flag is explicitly set. Resolve it through
+  `settings.NightscoutHTTPTimeout()` / `LibreviewHTTPTimeout()`
+  (`newHTTPClient`/`defaultTransport` in `pkg/nightscout/client.go`,
+  `normalizeHTTPTimeout` in `pkg/libreview`). Non-positive explicit flag values
+  are rejected by `EnvSettings.Validate`; non-positive per-section config values
+  are rejected while loading the config.
 - **Validate sampling flags.** `--scan-frequency` and `--min-interval` must be
   positive: `rand.Intn(0)` panics. `parseImportOptions` enforces this before any
   network call.

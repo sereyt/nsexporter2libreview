@@ -228,13 +228,165 @@ func TestValidateHTTPTimeout(t *testing.T) {
 		t.Errorf("default settings must be valid: %v", err)
 	}
 
+	// A zero value is allowed when the flag was not set: the per-section
+	// config or the package default is used instead.
 	settings.HTTPTimeout = 0
+	settings.SetHTTPTimeoutFlagChanged(false)
+	if err := settings.Validate(); err != nil {
+		t.Errorf("unset flag with zero value must be valid: %v", err)
+	}
+
+	settings.SetHTTPTimeoutFlagChanged(true)
 	if err := settings.Validate(); err == nil {
-		t.Error("zero http-timeout must be rejected")
+		t.Error("explicitly set zero http-timeout must be rejected")
 	}
 
 	settings.HTTPTimeout = -time.Second
 	if err := settings.Validate(); err == nil {
-		t.Error("negative http-timeout must be rejected")
+		t.Error("explicitly set negative http-timeout must be rejected")
+	}
+}
+
+func TestPerSectionHTTPTimeout(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(configPath, []byte(`
+nightscout:
+  url: https://ns.example
+  httpTimeout: 90s
+libreview:
+  httpTimeout: 2m
+`), 0644); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	settings := New()
+	settings.ConfigPath = configPath
+	if err := settings.LoadConfig(); err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+
+	if got := settings.NightscoutHTTPTimeout(); got != 90*time.Second {
+		t.Errorf("nightscout timeout = %v, want 90s", got)
+	}
+	if got := settings.LibreviewHTTPTimeout(); got != 2*time.Minute {
+		t.Errorf("libreview timeout = %v, want 2m", got)
+	}
+
+	// An explicitly set flag overrides both sections.
+	settings.SetHTTPTimeoutFlagChanged(true)
+	settings.HTTPTimeout = 30 * time.Second
+
+	if got := settings.NightscoutHTTPTimeout(); got != 30*time.Second {
+		t.Errorf("nightscout timeout with flag = %v, want 30s", got)
+	}
+	if got := settings.LibreviewHTTPTimeout(); got != 30*time.Second {
+		t.Errorf("libreview timeout with flag = %v, want 30s", got)
+	}
+}
+
+func TestHTTPTimeoutFallsBackToDefault(t *testing.T) {
+	settings := New()
+	if got := settings.NightscoutHTTPTimeout(); got != 60*time.Second {
+		t.Errorf("nightscout timeout = %v, want 1m", got)
+	}
+	if got := settings.LibreviewHTTPTimeout(); got != 60*time.Second {
+		t.Errorf("libreview timeout = %v, want 1m", got)
+	}
+}
+
+func TestHTTPTimeoutEmptyUsesDefault(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{
+			name: "empty strings",
+			content: `
+nightscout:
+  httpTimeout: ""
+libreview:
+  httpTimeout: ""
+`,
+		},
+		{
+			name: "whitespace only",
+			content: `
+nightscout:
+  httpTimeout: "   "
+libreview:
+  httpTimeout: "   "
+`,
+		},
+		{
+			name: "missing keys",
+			content: `
+nightscout:
+  url: https://example
+libreview:
+  auth:
+    username: user@example.com
+`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(configPath, []byte(tt.content), 0644); err != nil {
+				t.Fatalf("write config: %v", err)
+			}
+
+			settings := New()
+			settings.ConfigPath = configPath
+			if err := settings.LoadConfig(); err != nil {
+				t.Fatalf("load config: %v", err)
+			}
+
+			if got := settings.NightscoutHTTPTimeout(); got != 60*time.Second {
+				t.Errorf("nightscout timeout = %v, want 1m", got)
+			}
+			if got := settings.LibreviewHTTPTimeout(); got != 60*time.Second {
+				t.Errorf("libreview timeout = %v, want 1m", got)
+			}
+		})
+	}
+}
+
+func TestHTTPTimeoutFromEnv(t *testing.T) {
+	t.Setenv("NS_TIMEOUT", "45s")
+
+	configPath := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(configPath, []byte(`
+nightscout:
+  httpTimeout: ${NS_TIMEOUT | 60s}
+`), 0644); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	settings := New()
+	settings.ConfigPath = configPath
+	if err := settings.LoadConfig(); err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	if got := settings.NightscoutHTTPTimeout(); got != 45*time.Second {
+		t.Errorf("nightscout timeout = %v, want 45s", got)
+	}
+}
+
+func TestLoadConfigRejectsInvalidHTTPTimeout(t *testing.T) {
+	for _, value := range []string{"-5s", "nonsense", "0s"} {
+		t.Run(value, func(t *testing.T) {
+			configPath := filepath.Join(t.TempDir(), "config.yaml")
+			content := "nightscout:\n  httpTimeout: " + value + "\n"
+			if err := os.WriteFile(configPath, []byte(content), 0644); err != nil {
+				t.Fatalf("write config: %v", err)
+			}
+
+			settings := New()
+			settings.ConfigPath = configPath
+			if err := settings.LoadConfig(); err == nil {
+				t.Errorf("LoadConfig() must reject httpTimeout=%q", value)
+			}
+		})
 	}
 }

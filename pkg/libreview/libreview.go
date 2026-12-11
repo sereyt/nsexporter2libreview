@@ -64,6 +64,8 @@ func normalizeHTTPTimeout(timeout time.Duration) time.Duration {
 	return timeout
 }
 
+// NewWithConfig returns a LibreView client. The timeout bounds HTTP requests;
+// values <= 0 use the package default (60s).
 func NewWithConfig(config *Config, timeout time.Duration) (Client, error) {
 
 	u, err := url.Parse(config.ImportConfig.APIEndpoint)

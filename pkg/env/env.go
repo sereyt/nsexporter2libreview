@@ -5,6 +5,7 @@ import (
 
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/blutz1982/go-nsexporter-libreview/pkg/libreview"
@@ -20,6 +21,7 @@ libreview:
   auth:
     password: ""
     username: ""
+  httpTimeout: 60s
   importConfig:
     apiEndpoint: https://api.libreview.ru
     culture: ru-RU
@@ -42,6 +44,7 @@ libreview:
 nightscout:
   apiToken: ""
   apiSecret: ""
+  httpTimeout: 60s
   url: ""
 `
 
@@ -56,14 +59,19 @@ type file struct {
 }
 
 type EnvSettings struct {
-	appName     string
-	ConfigPath  string
-	Debug       bool
-	Timezone    string
-	HTTPTimeout time.Duration
-	config      *file
-	cfg         *config.Config
-	listFlags   *ListFlags
+	appName    string
+	ConfigPath string
+	Debug      bool
+	Timezone   string
+	// HTTPTimeout is the --http-timeout flag value. Use NightscoutHTTPTimeout
+	// or LibreviewHTTPTimeout to get the effective per-section value.
+	HTTPTimeout        time.Duration
+	httpTimeoutFlagSet bool
+	nsHTTPTimeout      time.Duration
+	lvHTTPTimeout      time.Duration
+	config             *file
+	cfg                *config.Config
+	listFlags          *ListFlags
 }
 
 type ListFlags struct {
@@ -104,10 +112,37 @@ func (s *EnvSettings) AddCommonFlags(fs *pflag.FlagSet) {
 
 // Validate checks settings that cannot be enforced by flag defaults.
 func (s *EnvSettings) Validate() error {
-	if s.HTTPTimeout <= 0 {
+	if s.httpTimeoutFlagSet && s.HTTPTimeout <= 0 {
 		return fmt.Errorf("http-timeout must be greater than 0, got %s", s.HTTPTimeout)
 	}
 	return nil
+}
+
+// SetHTTPTimeoutFlagChanged records whether --http-timeout was explicitly set.
+func (s *EnvSettings) SetHTTPTimeoutFlagChanged(changed bool) {
+	s.httpTimeoutFlagSet = changed
+}
+
+// NightscoutHTTPTimeout resolves the Nightscout timeout:
+// explicit --http-timeout > nightscout.httpTimeout > package default.
+func (s *EnvSettings) NightscoutHTTPTimeout() time.Duration {
+	return s.resolveHTTPTimeout(s.nsHTTPTimeout)
+}
+
+// LibreviewHTTPTimeout resolves the LibreView timeout:
+// explicit --http-timeout > libreview.httpTimeout > package default.
+func (s *EnvSettings) LibreviewHTTPTimeout() time.Duration {
+	return s.resolveHTTPTimeout(s.lvHTTPTimeout)
+}
+
+func (s *EnvSettings) resolveHTTPTimeout(section time.Duration) time.Duration {
+	if s.httpTimeoutFlagSet {
+		return s.HTTPTimeout
+	}
+	if section > 0 {
+		return section
+	}
+	return defaultHTTPTimeout
 }
 
 func (s *EnvSettings) AddListFlags(fs *pflag.FlagSet) {
@@ -158,15 +193,35 @@ func (s *EnvSettings) LoadConfig() error {
 		return err
 	}
 
-	s.setConfig(f, cfg)
+	if err := s.setConfig(f, cfg); err != nil {
+		return err
+	}
 
 	return nil
 
 }
 
+// parseHTTPTimeoutConfig parses an optional duration string from config.
+func parseHTTPTimeoutConfig(value, key string) (time.Duration, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0, nil
+	}
+
+	d, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", key, err)
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("%s must be greater than 0, got %s", key, value)
+	}
+
+	return d, nil
+}
+
 // setConfig stores both the raw gookit config and its typed representation,
 // ensuring the accessors (Nightscout/Libreview) never see a nil value.
-func (s *EnvSettings) setConfig(f *file, cfg *config.Config) {
+func (s *EnvSettings) setConfig(f *file, cfg *config.Config) error {
 	if f.Nightscout == nil {
 		f.Nightscout = new(nightscout.Config)
 	}
@@ -175,8 +230,22 @@ func (s *EnvSettings) setConfig(f *file, cfg *config.Config) {
 		f.Libreview = new(libreview.Config)
 	}
 
+	nsTimeout, err := parseHTTPTimeoutConfig(f.Nightscout.HTTPTimeout, "nightscout.httpTimeout")
+	if err != nil {
+		return err
+	}
+
+	lvTimeout, err := parseHTTPTimeoutConfig(f.Libreview.HTTPTimeout, "libreview.httpTimeout")
+	if err != nil {
+		return err
+	}
+
+	s.nsHTTPTimeout = nsTimeout
+	s.lvHTTPTimeout = lvTimeout
 	s.config = f
 	s.cfg = cfg
+
+	return nil
 }
 
 // SaveConfig dumps the currently loaded (or default) config back to ConfigPath.
@@ -224,7 +293,10 @@ func (s *EnvSettings) LoadDefaultConfig() error {
 		return err
 	}
 
-	s.setConfig(f, cfg)
+	if err := s.setConfig(f, cfg); err != nil {
+		return err
+	}
+
 	return nil
 }
 
