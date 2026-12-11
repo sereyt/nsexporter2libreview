@@ -41,7 +41,7 @@ func (t *treatments) List(ctx context.Context, opts ListOptions) (result *Treatm
 	err = r.Do(ctx).Into(result)
 
 	if err != nil {
-		return result, NewNightscoutError(err, "cant retreive list treatments")
+		return result, NewNightscoutError(err, "cannot retrieve list treatments")
 	}
 
 	return
@@ -57,7 +57,7 @@ func (t *treatments) Create(ctx context.Context, treatment *Treatment) (result T
 		Into(&result)
 
 	if err != nil {
-		return result, NewNightscoutError(err, "cant create treatment")
+		return result, NewNightscoutError(err, "cannot create treatment")
 	}
 
 	return
@@ -72,7 +72,7 @@ func (t *treatments) Delete(ctx context.Context, id string) error {
 		Error()
 
 	if err != nil {
-		return NewNightscoutError(err, "cant delete treatment")
+		return NewNightscoutError(err, "cannot delete treatment")
 	}
 
 	return nil
@@ -227,6 +227,15 @@ type TreatmentFilterFunc func(*Treatment) bool
 func TreatmentOnlyAfter(date time.Time) TreatmentFilterFunc {
 	return func(e *Treatment) bool {
 		return e.CreatedAt.After(date)
+	}
+}
+
+// TreatmentHasTimestamp filters out treatments without a usable created_at.
+// Such entries cannot be mapped to LibreView: their zero factory timestamp
+// would be rejected (or silently ignored) by the API.
+func TreatmentHasTimestamp() TreatmentFilterFunc {
+	return func(e *Treatment) bool {
+		return e != nil && !e.CreatedAt.IsZero()
 	}
 }
 

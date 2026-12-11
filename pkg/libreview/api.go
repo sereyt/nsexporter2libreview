@@ -264,6 +264,70 @@ type DeviceData struct {
 	MeasurementLog MeasurementLog   `json:"measurementLog"`
 }
 
+// LastTimestamp returns the latest timestamp in the measurement log.
+// Glucose entries take precedence because the timestamp file is primarily a
+// glucose export cursor; treatments/generic entries are used as a fallback
+// when no glucose was sent (for example insulin-only exports).
+//
+// Trade-off: treatments newer than the last glucose entry can be sent again on
+// the next run. Record numbers are stable (increment + Unix timestamp), so
+// LibreView is expected to deduplicate them. Using the maximum across all
+// series instead would risk skipping glucose readings.
+func (l *MeasurementLog) LastTimestamp() *time.Time {
+	glucose := make([]time.Time, 0, len(l.ScheduledContinuousGlucoseEntries)+len(l.UnscheduledContinuousGlucoseEntries))
+	for _, e := range l.ScheduledContinuousGlucoseEntries {
+		glucose = append(glucose, e.Timestamp)
+	}
+	for _, e := range l.UnscheduledContinuousGlucoseEntries {
+		// Unscheduled entries get a small random timestamp shift to emulate
+		// manual scans; prefer the original factory timestamp for the cursor
+		// so the next export does not skip readings.
+		ts := e.Timestamp
+		if !e.ExtendedProperties.FactoryTimestamp.IsZero() {
+			ts = e.ExtendedProperties.FactoryTimestamp
+		}
+		glucose = append(glucose, ts)
+	}
+	if ts := latestTimestamp(glucose); ts != nil {
+		return ts
+	}
+
+	treatments := make([]time.Time, 0, len(l.InsulinEntries)+len(l.FoodEntries))
+	for _, e := range l.InsulinEntries {
+		treatments = append(treatments, e.Timestamp)
+	}
+	for _, e := range l.FoodEntries {
+		treatments = append(treatments, e.Timestamp)
+	}
+	if ts := latestTimestamp(treatments); ts != nil {
+		return ts
+	}
+
+	generic := make([]time.Time, 0, len(l.GenericEntries))
+	for _, e := range l.GenericEntries {
+		generic = append(generic, e.Timestamp)
+	}
+	return latestTimestamp(generic)
+}
+
+func latestTimestamp(timestamps []time.Time) *time.Time {
+	var latest time.Time
+	found := false
+	for _, ts := range timestamps {
+		if ts.IsZero() {
+			continue
+		}
+		if !found || ts.After(latest) {
+			latest = ts
+			found = true
+		}
+	}
+	if !found {
+		return nil
+	}
+	return &latest
+}
+
 type Measurements struct {
 	UserToken   string     `json:"UserToken"`
 	GatewayType string     `json:"GatewayType"`
@@ -289,25 +353,27 @@ type APILibreViewAuth struct {
 	Password    string `json:"Password"`
 }
 
+type MeasurementCounts struct {
+	ScheduledGlucoseCount   int `json:"ScheduledGlucoseCount"`
+	UnScheduledGlucoseCount int `json:"UnScheduledGlucoseCount"`
+	BloodGlucoseCount       int `json:"BloodGlucoseCount"`
+	InsulinCount            int `json:"InsulinCount"`
+	GenericCount            int `json:"GenericCount"`
+	FoodCount               int `json:"FoodCount"`
+	KetoneCount             int `json:"KetoneCount"`
+	TotalCount              int `json:"TotalCount"`
+}
+
 type LibreViewExportResp struct {
 	Status int    `json:"status"`
 	Reason string `json:"reason"`
 	Result struct {
-		UploadID          string `json:"UploadId"`
-		Status            int    `json:"Status"`
-		MeasurementCounts struct {
-			ScheduledGlucoseCount   int `json:"ScheduledGlucoseCount"`
-			UnScheduledGlucoseCount int `json:"UnScheduledGlucoseCount"`
-			BloodGlucoseCount       int `json:"BloodGlucoseCount"`
-			InsulinCount            int `json:"InsulinCount"`
-			GenericCount            int `json:"GenericCount"`
-			FoodCount               int `json:"FoodCount"`
-			KetoneCount             int `json:"KetoneCount"`
-			TotalCount              int `json:"TotalCount"`
-		} `json:"MeasurementCounts"`
-		ItemCount       int             `json:"ItemCount"`
-		CreatedDateTime LibreExportTime `json:"CreatedDateTime"`
-		SerialNumber    string          `json:"SerialNumber"`
+		UploadID          string             `json:"UploadId"`
+		Status            int                `json:"Status"`
+		MeasurementCounts *MeasurementCounts `json:"MeasurementCounts"`
+		ItemCount         int                `json:"ItemCount"`
+		CreatedDateTime   LibreExportTime    `json:"CreatedDateTime"`
+		SerialNumber      string             `json:"SerialNumber"`
 	} `json:"result"`
 }
 

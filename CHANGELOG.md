@@ -1,3 +1,21 @@
+## [Unreleased]
+
+### Fix
+
+* validate `--scan-frequency` and `--min-interval` instead of panicking on zero/negative values
+* add HTTP timeouts for Nightscout and LibreView requests
+* keep the last timestamp file updated for unscheduled-only and insulin/food-only exports, and do not advance it when LibreView reports zero imported entries
+* remove the artificial one-minute gap in the last timestamp filter and store the cursor with sub-second precision
+* report a zero-entry import for any exported measurement, not only glucose
+* restrict config file permissions to `0600` because it may contain credentials
+* document that treatments newer than the last glucose entry may be re-sent; stable record numbers should let LibreView deduplicate them
+* skip treatments without `created_at` instead of sending zero factory timestamps
+* avoid a panic when a Nightscout device status entry has no `uploader`
+* treat only a missing timestamp file as "no timestamp"; other read errors are reported
+* mask the LibreView token in debug logs
+* unify config loading/saving on an isolated gookit config instance
+* fix error message typos
+
 ## [1.5.1] (2024-09-20)
 
 ### Feat

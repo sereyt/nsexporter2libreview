@@ -3,6 +3,8 @@ package env
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -104,5 +106,94 @@ nightscout:
 	}
 	if got.GlucoseTargetRangeHighInMgPerDl != 144 {
 		t.Errorf("glucoseTargetRangeHighInMgPerDl = %d, want 144", got.GlucoseTargetRangeHighInMgPerDl)
+	}
+}
+
+func TestSaveConfigPersistsLoadedConfig(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.yaml")
+
+	if err := os.WriteFile(configPath, []byte(`
+nightscout:
+  url: https://save.example
+`), 0644); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	settings := New()
+	settings.ConfigPath = configPath
+	if err := settings.LoadConfig(); err != nil {
+		t.Fatalf("load config: %v", err)
+	}
+	if err := settings.SaveConfig(); err != nil {
+		t.Fatalf("save config: %v", err)
+	}
+
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	if !strings.Contains(string(data), "https://save.example") {
+		t.Errorf("saved config does not contain the loaded value:\n%s", data)
+	}
+}
+
+func TestLoadDefaultConfigCanBeSaved(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.yaml")
+
+	settings := New()
+	settings.ConfigPath = configPath
+	if err := settings.LoadDefaultConfig(); err != nil {
+		t.Fatalf("load default config: %v", err)
+	}
+
+	if settings.Nightscout() == nil {
+		t.Fatal("Nightscout() must not be nil after LoadDefaultConfig")
+	}
+	if settings.Libreview() == nil {
+		t.Fatal("Libreview() must not be nil after LoadDefaultConfig")
+	}
+	if got := settings.Libreview().ImportConfig.APIEndpoint; got != "https://api.libreview.ru" {
+		t.Errorf("apiEndpoint = %q, want https://api.libreview.ru", got)
+	}
+
+	if err := settings.SaveConfig(); err != nil {
+		t.Fatalf("save config: %v", err)
+	}
+
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatalf("read config: %v", err)
+	}
+	if !strings.Contains(string(data), "api.libreview.ru") {
+		t.Errorf("saved default config does not contain apiEndpoint:\n%s", data)
+	}
+	if !strings.Contains(string(data), "FSLibreLink.Android") {
+		t.Errorf("saved default config does not contain gatewayType:\n%s", data)
+	}
+}
+
+func TestSaveConfigRestrictsPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file mode bits are not meaningful on Windows")
+	}
+
+	configPath := filepath.Join(t.TempDir(), "config.yaml")
+
+	settings := New()
+	settings.ConfigPath = configPath
+	if err := settings.LoadDefaultConfig(); err != nil {
+		t.Fatalf("load default config: %v", err)
+	}
+	if err := settings.SaveConfig(); err != nil {
+		t.Fatalf("save config: %v", err)
+	}
+
+	info, err := os.Stat(configPath)
+	if err != nil {
+		t.Fatalf("stat config: %v", err)
+	}
+	if got := info.Mode().Perm(); got != 0600 {
+		t.Errorf("config permissions = %o, want 600", got)
 	}
 }

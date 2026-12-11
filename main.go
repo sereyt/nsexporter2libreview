@@ -37,6 +37,6 @@ func main() {
 	defer cancel()
 
 	if err := cmd.NewRootCmd(ctx, os.Args[1:]).Execute(); err != nil {
-		log.Fatal().Err(err).Msg("An error has accured")
+		log.Fatal().Err(err).Msg("An error has occurred")
 	}
 }

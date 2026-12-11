@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"os"
@@ -40,6 +41,11 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 
+			minIntervalDuration, err := parseImportOptions(avgScanFrequency, minInterval)
+			if err != nil {
+				return err
+			}
+
 			dateFrom, dateTo, err := settings.DateRange()
 			if err != nil {
 				return err
@@ -59,9 +65,11 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 			if err != nil {
 				log.Warn().
 					Err(err).
-					Msg("Cant get insulin entries from Nightscout, insulin export will be skipped")
+					Msg("Cannot get insulin entries from Nightscout, insulin export will be skipped")
 				nsInsulinEntries = &nightscout.Treatments{}
 			}
+
+			nsInsulinEntries = filterTreatmentsWithTimestamp(nsInsulinEntries, "insulin")
 
 			var lastTS *time.Time
 
@@ -73,7 +81,7 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 			}
 
 			if lastTS != nil {
-				nsInsulinEntries = nsInsulinEntries.Filter(nightscout.TreatmentOnlyAfter(lastTS.UTC().Add(time.Minute)))
+				nsInsulinEntries = treatmentsAfterCursor(nsInsulinEntries, lastTS)
 			}
 
 			log.Info().
@@ -104,12 +112,14 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 			if err != nil {
 				log.Warn().
 					Err(err).
-					Msg("Cant get food entries from Nightscout, food export will be skipped")
+					Msg("Cannot get food entries from Nightscout, food export will be skipped")
 				nsCarbsEntries = &nightscout.Treatments{}
 			}
 
+			nsCarbsEntries = filterTreatmentsWithTimestamp(nsCarbsEntries, "food")
+
 			if lastTS != nil {
-				nsCarbsEntries = nsCarbsEntries.Filter(nightscout.TreatmentOnlyAfter(lastTS.UTC().Add(time.Minute)))
+				nsCarbsEntries = treatmentsAfterCursor(nsCarbsEntries, lastTS)
 			}
 
 			log.Info().
@@ -140,15 +150,10 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 			}
 
 			if lastTS != nil {
-				nsGlucoseEntries = nsGlucoseEntries.Filter(nightscout.OnlyAfter(lastTS.UTC().Add(time.Minute)))
+				nsGlucoseEntries = glucoseAfterCursor(nsGlucoseEntries, lastTS)
 			}
 
-			d, err := time.ParseDuration(minInterval)
-			if err != nil {
-				return err
-			}
-
-			nsGlucoseEntries = nsGlucoseEntries.Downsample(nightscout.DownsampleDuration(d))
+			nsGlucoseEntries = nsGlucoseEntries.Downsample(nightscout.DownsampleDuration(minIntervalDuration))
 
 			log.Info().
 				Int("count", nsGlucoseEntries.Len()).
@@ -267,7 +272,7 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 			}
 
 			log.Debug().
-				Str("token", lv.Token()).
+				Str("token", maskToken(lv.Token())).
 				Msg("use token for libreview")
 
 			resp, err := lv.ImportMeasurements(modificators...)
@@ -284,18 +289,23 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 					Msg("LibreView returned a non-zero result status")
 			}
 
+			countsReported := resp.Result.MeasurementCounts != nil
+			var imported libreview.MeasurementCounts
+			if countsReported {
+				imported = *resp.Result.MeasurementCounts
+			}
+
 			if len(libreGenericEntries) > 0 && importGeneric {
 				err := lv.NewSensor(newSensorSerial)
 				if err != nil {
 					log.Error().
 						Err(err).
-						Msg("Posible new sensor install failed")
+						Msg("Possible new sensor install failed")
 				}
 			}
 
 			preparedScheduled := len(libreScheduledGlucoseEntries)
 			preparedUnscheduled := len(libreUnscheduledGlucoseEntries)
-			imported := resp.Result.MeasurementCounts
 
 			log.Info().
 				Int("preparedScheduledGlucoseEntries", preparedScheduled).
@@ -308,24 +318,36 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 				Int("libreViewResultStatus", resp.Result.Status).
 				Msg("Export measurements response")
 
-			// Some LibreView API versions return HTTP 200 with status=0 but
-			// do not include MeasurementCounts. If counts are present and
-			// glucose was sent but zero was accepted, the readings were
-			// rejected by LibreView (usually because of invalid timestamps).
-			if imported.TotalCount == 0 && (preparedScheduled > 0 || preparedUnscheduled > 0) {
-				log.Debug().
-					Msg("LibreView did not report imported entries; API may omit MeasurementCounts")
+			// Some LibreView API versions omit MeasurementCounts entirely.
+			// When the field is present but TotalCount is zero while entries
+			// were sent, they were most likely rejected (usually due
+			// to invalid timestamps).
+			if selectedEntries > 0 {
+				switch {
+				case !countsReported:
+					log.Debug().
+						Msg("LibreView did not report MeasurementCounts; cannot verify imported entries")
+				case imported.TotalCount == 0:
+					log.Warn().
+						Msg("LibreView reported zero imported entries; data may have been rejected (check timestamps)")
+				}
 			}
 
 			lastTS = lv.LastImported()
 			if lastTS != nil && len(lastTimestampFile) > 0 && !dryRun {
-				if err := saveTS(lastTimestampFile, *lastTS); err != nil {
-					return err
+				if !shouldAdvanceLastTimestamp(countsReported, imported) {
+					log.Warn().
+						Time("ts", *lastTS).
+						Msg("LibreView reported no imported entries; timestamp file was not updated")
+				} else {
+					if err := saveTS(lastTimestampFile, *lastTS); err != nil {
+						return err
+					}
+					log.Info().
+						Time("ts", *lastTS).
+						Str("timestampFile", lastTimestampFile).
+						Msg("Last imported entry timestamp")
 				}
-				log.Info().
-					Time("ts", *lastTS).
-					Str("timestampFile", lastTimestampFile).
-					Msg("Last scheduled glucose entry timestamp")
 			}
 
 			return nil
@@ -355,13 +377,18 @@ func newLibreCommand(ctx context.Context) *cobra.Command {
 }
 
 func saveTS(tsfile string, ts time.Time) error {
-	return os.WriteFile(tsfile, []byte(ts.Format(time.RFC3339)), 0644)
+	// RFC3339Nano keeps sub-second precision so the next export can use the
+	// exact cursor without an artificial gap.
+	return os.WriteFile(tsfile, []byte(ts.Format(time.RFC3339Nano)), 0644)
 }
 
 func getLastTS(tsfile string) (*time.Time, error) {
 	data, err := os.ReadFile(tsfile)
 	if err != nil {
-		return nil, nil
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
 	}
 
 	t, err := time.Parse(time.RFC3339, string(data))
@@ -370,6 +397,76 @@ func getLastTS(tsfile string) (*time.Time, error) {
 	}
 
 	return &t, nil
+}
+
+func parseImportOptions(avgScanFrequency int, minInterval string) (time.Duration, error) {
+	if avgScanFrequency <= 0 {
+		return 0, fmt.Errorf("scan-frequency must be greater than 0, got %d", avgScanFrequency)
+	}
+
+	d, err := time.ParseDuration(minInterval)
+	if err != nil {
+		return 0, fmt.Errorf("invalid min-interval %q: %w", minInterval, err)
+	}
+	if d <= 0 {
+		return 0, fmt.Errorf("min-interval must be greater than 0, got %q", minInterval)
+	}
+
+	return d, nil
+}
+
+func filterTreatmentsWithTimestamp(entries *nightscout.Treatments, kind string) *nightscout.Treatments {
+	if entries == nil {
+		return &nightscout.Treatments{}
+	}
+
+	before := entries.Len()
+	filtered := entries.Filter(nightscout.TreatmentHasTimestamp())
+
+	if skipped := before - filtered.Len(); skipped > 0 {
+		log.Warn().
+			Str("kind", kind).
+			Int("count", skipped).
+			Msg("Skipping entries without created_at")
+	}
+
+	return filtered
+}
+
+// treatmentsAfterCursor keeps treatments strictly newer than the export cursor.
+// The cursor already points at an imported entry, so no slack is needed; the
+// old "+1 minute" guard permanently skipped entries created right after it.
+func treatmentsAfterCursor(entries *nightscout.Treatments, lastTS *time.Time) *nightscout.Treatments {
+	if lastTS == nil {
+		return entries
+	}
+	return entries.Filter(nightscout.TreatmentOnlyAfter(lastTS.UTC()))
+}
+
+// glucoseAfterCursor keeps glucose entries strictly newer than the cursor.
+func glucoseAfterCursor(entries *nightscout.GlucoseEntries, lastTS *time.Time) *nightscout.GlucoseEntries {
+	if lastTS == nil {
+		return entries
+	}
+	return entries.Filter(nightscout.OnlyAfter(lastTS.UTC()))
+}
+
+func maskToken(token string) string {
+	if token == "" {
+		return ""
+	}
+	if len(token) <= 8 {
+		return "********"
+	}
+	return token[:8] + "..."
+}
+
+// shouldAdvanceLastTimestamp reports whether --last-ts-file may be moved
+// forward. When LibreView omits MeasurementCounts we cannot verify the import,
+// so keep the previous behaviour and advance. A reported zero total means the
+// request was accepted but nothing was stored, so the cursor must not move.
+func shouldAdvanceLastTimestamp(countsReported bool, imported libreview.MeasurementCounts) bool {
+	return !countsReported || imported.TotalCount > 0
 }
 
 func Percent(percent int, all int) float64 {

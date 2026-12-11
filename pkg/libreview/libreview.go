@@ -11,6 +11,10 @@ import (
 )
 
 const (
+	// defaultHTTPTimeout bounds every LibreView request so a stalled server
+	// cannot hang the export indefinitely.
+	defaultHTTPTimeout = 60 * time.Second
+
 	RecordNumberIncrement            = 160000000000
 	RecordNumberIncrementUnscheduled = 260000000000
 	RecordNumberIncrementInsulin     = 360000000000
@@ -59,7 +63,7 @@ func NewWithConfig(config *Config) (Client, error) {
 	}
 
 	return &libreview{
-		client:      &http.Client{},
+		client:      &http.Client{Timeout: defaultHTTPTimeout},
 		config:      config,
 		apiEndpoint: u,
 	}, nil
@@ -106,7 +110,7 @@ func (lv *libreview) Auth(setDevice bool) error {
 	}
 
 	if len(authResponse.Result.UserToken) == 0 {
-		return errors.New("cant get token")
+		return errors.New("cannot get token")
 	}
 
 	lv.userToken = authResponse.Result.UserToken
@@ -305,10 +309,7 @@ func (lv *libreview) ImportMeasurements(modificators ...MeasuremenModificator) (
 		return exportResp, fmt.Errorf("Libreview post measurements: status %d: %s", exportResp.Status, exportResp.Reason)
 	}
 
-	e, ok := m.DeviceData.MeasurementLog.ScheduledContinuousGlucoseEntries.Last()
-	if ok {
-		lv.lastEntryTS = &e.Timestamp
-	}
+	lv.lastEntryTS = m.DeviceData.MeasurementLog.LastTimestamp()
 
 	return
 }

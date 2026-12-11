@@ -20,7 +20,7 @@ func newLibreAuth(_ context.Context) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 
 			if err := settings.LoadConfig(); err != nil {
-				return errors.Wrap(err, "cant load config")
+				return errors.Wrap(err, "cannot load config")
 			}
 
 			lv, err := libreview.NewWithConfig(settings.Libreview())

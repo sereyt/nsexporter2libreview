@@ -38,7 +38,7 @@ func (d device) List(ctx context.Context, opts ListOptions) (result *DeviceStatu
 
 	err = r.Do(ctx).Into(result)
 	if err != nil {
-		return result, NewNightscoutError(err, "cant retreive list device status")
+		return result, NewNightscoutError(err, "cannot retrieve list device status")
 	}
 
 	if len(opts.Kind) > 0 {
@@ -79,6 +79,9 @@ type DeviceStatusFilterFunc func(*DeviceStatus) bool
 
 func OnlyDeviceType(deviceType string) DeviceStatusFilterFunc {
 	return func(d *DeviceStatus) bool {
+		if d == nil || d.Uploader == nil {
+			return false
+		}
 		return strings.ToUpper(d.Uploader.Type) == strings.ToUpper(deviceType)
 	}
 }

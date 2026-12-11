@@ -79,17 +79,31 @@ func NewJWTToken(ctx context.Context, baseUrl string, urlToken string) (string, 
 
 	tokenResp := new(TokenResponse)
 
-	err = rest.NewRESTClient(u, versionedAPIPathV2, contentConfig, http.DefaultClient).
+	err = rest.NewRESTClient(u, versionedAPIPathV2, contentConfig, newHTTPClient(nil)).
 		Get().
 		Resource("authorization/request").
 		Name(urlToken).
 		Do(ctx).
 		Into(tokenResp)
 	if err != nil {
-		return "", NewNightscoutError(err, "auth error: cant retreive JWT token")
+		return "", NewNightscoutError(err, "auth error: cannot retrieve JWT token")
 	}
 
 	return tokenResp.Token, nil
+}
+
+// defaultHTTPTimeout bounds every Nightscout request so a stalled server
+// cannot hang the export indefinitely.
+const defaultHTTPTimeout = 60 * time.Second
+
+// defaultTransport returns a transport usable for a dedicated http.Client.
+// It clones http.DefaultTransport when possible and falls back to it otherwise,
+// so a custom DefaultTransport does not cause a panic.
+func defaultTransport() http.RoundTripper {
+	if transport, ok := http.DefaultTransport.(*http.Transport); ok {
+		return transport.Clone()
+	}
+	return http.DefaultTransport
 }
 
 // newHTTPClient returns a client with its own transport. It must not modify
@@ -97,13 +111,9 @@ func NewJWTToken(ctx context.Context, baseUrl string, urlToken string) (string, 
 // Nightscout auth headers must not leak into other requests.
 func newHTTPClient(rt http.RoundTripper) *http.Client {
 	if rt == nil {
-		if transport, ok := http.DefaultTransport.(*http.Transport); ok {
-			rt = transport.Clone()
-		} else {
-			rt = http.DefaultTransport
-		}
+		rt = defaultTransport()
 	}
-	return &http.Client{Transport: rt}
+	return &http.Client{Transport: rt, Timeout: defaultHTTPTimeout}
 }
 
 func NewWithJWTToken(baseUrl, JWTToken string) (Client, error) {
@@ -113,7 +123,7 @@ func NewWithJWTToken(baseUrl, JWTToken string) (Client, error) {
 		return nil, err
 	}
 
-	client := newHTTPClient(rest.NewBearerAuthRoundTripper(JWTToken, http.DefaultTransport.(*http.Transport).Clone()))
+	client := newHTTPClient(rest.NewBearerAuthRoundTripper(JWTToken, defaultTransport()))
 
 	return &nightscout{
 		restClient: rest.NewRESTClient(u, versionedAPIPathV1, contentConfig, client),
@@ -127,7 +137,7 @@ func NewWithAPISecret(baseUrl, apiSecret string) (Client, error) {
 		return nil, err
 	}
 
-	client := newHTTPClient(rest.NewAPISecretAuthRoundTripper(apiSecret, http.DefaultTransport.(*http.Transport).Clone()))
+	client := newHTTPClient(rest.NewAPISecretAuthRoundTripper(apiSecret, defaultTransport()))
 
 	return &nightscout{
 		restClient: rest.NewRESTClient(u, versionedAPIPathV1, contentConfig, client),

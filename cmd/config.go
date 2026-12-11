@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"reflect"
@@ -9,7 +8,6 @@ import (
 
 	"github.com/blutz1982/go-nsexporter-libreview/pkg/env"
 	"github.com/gookit/config/v2"
-	"github.com/gookit/config/v2/yaml"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
@@ -44,20 +42,11 @@ func newPrintConfigCommand(_ context.Context) *cobra.Command {
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 
-			if err := config.Default().WithDriver(yaml.Driver).LoadFiles(settings.ConfigPath); err != nil {
+			if err := settings.LoadConfig(); err != nil {
 				return err
 			}
 
-			buff := new(bytes.Buffer)
-
-			_, err := config.DumpTo(buff, config.Yaml)
-			if err != nil {
-				return err
-			}
-
-			fmt.Println(buff.String())
-
-			return nil
+			return settings.DumpConfig(cmd.OutOrStdout())
 		},
 	}
 
@@ -75,11 +64,11 @@ func newDefaultConfigCommand(_ context.Context) *cobra.Command {
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 
-			if err := loadDefaultConfig(); err != nil {
+			if err := settings.LoadDefaultConfig(); err != nil {
 				return err
 			}
 
-			return config.Default().DumpToFile(settings.ConfigPath, config.Yaml)
+			return settings.SaveConfig()
 		},
 	}
 
@@ -99,7 +88,7 @@ func newConfigSet(_ context.Context) *cobra.Command {
 			key := args[0]
 			value := args[1]
 
-			cfg := config.NewEmpty("file").WithDriver(yaml.Driver)
+			cfg := env.NewConfig()
 
 			if err := cfg.LoadFiles(settings.ConfigPath); err != nil {
 				return err
@@ -131,24 +120,21 @@ func newConfigSet(_ context.Context) *cobra.Command {
 
 			fmt.Printf("key: %s\nvalue: %s\nOK\n", key, value)
 
-			return cfg.DumpToFile(settings.ConfigPath, config.Yaml)
+			return env.SaveConfigFile(cfg, settings.ConfigPath)
 		},
 	}
 
 	return cmd
 }
 
-func loadDefaultConfig() error {
-	return config.Default().WithDriver(yaml.Driver).LoadStrings(config.Yaml, env.DefaultConfigYaml)
-}
-
 func defaultTypeOf(key string) (reflect.Type, error) {
 
-	if err := loadDefaultConfig(); err != nil {
+	cfg := env.NewConfig()
+	if err := cfg.LoadStrings(config.Yaml, env.DefaultConfigYaml); err != nil {
 		return nil, err
 	}
 
-	value, ok := config.GetValue(key)
+	value, ok := cfg.GetValue(key)
 	if !ok {
 		return nil, errors.Errorf("bad key %s", key)
 	}

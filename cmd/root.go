@@ -74,7 +74,7 @@ func NewRootCmd(ctx context.Context, args []string) *cobra.Command {
 
 		loc, err := time.LoadLocation(settings.Timezone)
 		if err != nil {
-			log.Fatal().Err(err).Msg("cant load timezone")
+			log.Fatal().Err(err).Msg("cannot load timezone")
 		}
 
 		time.Local = loc
@@ -98,7 +98,7 @@ func NewRootCmd(ctx context.Context, args []string) *cobra.Command {
 
 func getNightscoutClient(ctx context.Context) (nightscout.Client, error) {
 	if err := settings.LoadConfig(); err != nil {
-		return nil, errors.Wrap(err, "cant load config")
+		return nil, errors.Wrap(err, "cannot load config")
 	}
 
 	nsConfig := settings.Nightscout()

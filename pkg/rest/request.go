@@ -322,7 +322,7 @@ func (r *Request) Body(obj any) *Request {
 
 		serializer, found := SerializerForMediaType(r.c.content.ContentType)
 		if !found {
-			r.err = fmt.Errorf("cant find serializer for ContentType: %s", r.c.content.ContentType)
+			r.err = fmt.Errorf("cannot find serializer for ContentType: %s", r.c.content.ContentType)
 			return r
 		}
 

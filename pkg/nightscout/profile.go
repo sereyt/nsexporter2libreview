@@ -81,7 +81,7 @@ func (p profile) Get(ctx context.Context) (*Profile, error) {
 	profiles := Profiles{}
 	err := p.client.Get().Name("profile").Do(ctx).Into(&profiles)
 	if err != nil {
-		return nil, NewNightscoutError(err, "cant get profile")
+		return nil, NewNightscoutError(err, "cannot get profile")
 	}
 
 	if len(profiles) < 1 {

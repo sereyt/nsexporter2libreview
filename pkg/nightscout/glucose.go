@@ -39,7 +39,7 @@ func (g glucose) List(ctx context.Context, opts ListOptions) (result *GlucoseEnt
 
 	err = r.Do(ctx).Into(result)
 	if err != nil {
-		return result, NewNightscoutError(err, "cant retreive list glucose entries")
+		return result, NewNightscoutError(err, "cannot retrieve list glucose entries")
 	}
 
 	return

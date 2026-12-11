@@ -3,6 +3,7 @@ package env
 import (
 	// "fmt"
 
+	"io"
 	"os"
 	"time"
 
@@ -59,6 +60,7 @@ type EnvSettings struct {
 	Debug      bool
 	Timezone   string
 	config     *file
+	cfg        *config.Config
 	listFlags  *ListFlags
 }
 
@@ -124,13 +126,17 @@ func envOr(name, def string) string {
 	return def
 }
 
+// NewConfig returns an isolated config instance with the YAML driver and
+// environment variable expansion enabled. The package-level config.Default()
+// singleton should not be used by application code.
+func NewConfig() *config.Config {
+	return config.NewEmpty("nsexport").WithDriver(yaml.Driver).WithOptions(config.ParseEnv)
+}
+
 func (s *EnvSettings) LoadConfig() error {
 	f := new(file)
 
-	// Use a dedicated config instance instead of the package-level
-	// config.Default() singleton so that repeated loads and other commands
-	// cannot leak state into each other.
-	cfg := config.NewEmpty("nsexport").WithDriver(yaml.Driver).WithOptions(config.ParseEnv)
+	cfg := NewConfig()
 
 	if err := cfg.LoadFiles(s.ConfigPath); err != nil {
 		return err
@@ -140,6 +146,15 @@ func (s *EnvSettings) LoadConfig() error {
 		return err
 	}
 
+	s.setConfig(f, cfg)
+
+	return nil
+
+}
+
+// setConfig stores both the raw gookit config and its typed representation,
+// ensuring the accessors (Nightscout/Libreview) never see a nil value.
+func (s *EnvSettings) setConfig(f *file, cfg *config.Config) {
 	if f.Nightscout == nil {
 		f.Nightscout = new(nightscout.Config)
 	}
@@ -149,13 +164,56 @@ func (s *EnvSettings) LoadConfig() error {
 	}
 
 	s.config = f
-
-	return nil
-
+	s.cfg = cfg
 }
 
+// SaveConfig dumps the currently loaded (or default) config back to ConfigPath.
 func (s *EnvSettings) SaveConfig() error {
-	return config.Default().DumpToFile(s.ConfigPath, config.Yaml)
+	if s.cfg == nil {
+		if err := s.LoadConfig(); err != nil {
+			return err
+		}
+	}
+	return SaveConfigFile(s.cfg, s.ConfigPath)
+}
+
+// SaveConfigFile writes cfg to path and restricts the file permissions because
+// the config may contain credentials. gookit creates files with 0777 by default.
+func SaveConfigFile(cfg *config.Config, path string) error {
+	if err := cfg.DumpToFile(path, config.Yaml); err != nil {
+		return err
+	}
+	if err := os.Chmod(path, 0600); err != nil {
+		return err
+	}
+	return nil
+}
+
+// DumpConfig writes the currently loaded config in YAML format.
+func (s *EnvSettings) DumpConfig(w io.Writer) error {
+	if s.cfg == nil {
+		if err := s.LoadConfig(); err != nil {
+			return err
+		}
+	}
+	_, err := s.cfg.DumpTo(w, config.Yaml)
+	return err
+}
+
+// LoadDefaultConfig loads the built-in default config into the session.
+func (s *EnvSettings) LoadDefaultConfig() error {
+	cfg := NewConfig()
+	if err := cfg.LoadStrings(config.Yaml, DefaultConfigYaml); err != nil {
+		return err
+	}
+
+	f := new(file)
+	if err := cfg.Decode(f); err != nil {
+		return err
+	}
+
+	s.setConfig(f, cfg)
+	return nil
 }
 
 func (s *EnvSettings) AppName() string {
